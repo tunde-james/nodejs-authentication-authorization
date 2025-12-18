@@ -6,7 +6,11 @@ import { loginSchema, registerSchema } from "./auth.schema";
 import { User } from "../models/user.model";
 import { comparePassword, hashedPassword } from "../lib/password-hash";
 import { sendEmail } from "../lib/email";
-import { createAccessToken, createRefreshToken } from "../lib/token";
+import {
+  createAccessToken,
+  createRefreshToken,
+  verifyRefreshToken,
+} from "../lib/token";
 
 function getAppUrl() {
   return process.env.APP_URL || `http://localhost:${process.env.Port}`;
@@ -189,4 +193,67 @@ export async function loginHandler(req: Request, res: Response) {
       message: "Internal server error",
     });
   }
+}
+
+export async function refreshTokenHandler(req: Request, res: Response) {
+  try {
+    const token = req.cookies?.refreshToken as string;
+    if (!token) {
+      res.status(401).json({ message: "Refresh token missing" });
+    }
+
+    const payload = verifyRefreshToken(token);
+
+    const user = await User.findById(payload.sub);
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
+    }
+
+    if (user.tokenVersion !== payload.tokenVersion) {
+      return res.status(401).json({ message: "Refresh token invalid" });
+    }
+
+    const newAccessToken = createAccessToken(
+      user.id,
+      user.role,
+      user.tokenVersion,
+    );
+
+    const newRefreshToken = createRefreshToken(user.id, user.tokenVersion);
+
+    const isProduction = process.env.NODE_ENV === "production";
+
+    res.cookie("refreshToken", newRefreshToken, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: "lax",
+      maxAge: 1 * 24 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      message: "token refreshed",
+      accessToken: newAccessToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        isEmailVerified: user.isEmailedVerified,
+        twoFactorEnabled: user.twoFactorEnabled,
+      },
+    });
+  } catch (err) {
+    console.log(err);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+}
+
+export async function logoutHandler(_req: Request, res: Response) {
+  res.clearCookie("refreshToken", { path: "/" });
+
+  return res.status(200).json({
+    message: "Logged out",
+  });
 }
