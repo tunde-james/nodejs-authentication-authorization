@@ -1,9 +1,11 @@
 import { Router } from "express";
 import {
+  forgotPasswordHandler,
   loginHandler,
   logoutHandler,
   refreshTokenHandler,
   registerHandler,
+  resetPasswordHandler,
   verifyEmailHandler,
 } from "../auth/auth.controller";
 
@@ -14,5 +16,7 @@ router.post("/login", loginHandler);
 router.get("/verify-email", verifyEmailHandler);
 router.post("/refresh", refreshTokenHandler);
 router.post("/logout", logoutHandler);
+router.post("/forgot-password", forgotPasswordHandler);
+router.post("/reset-password", resetPasswordHandler);
 
 export default router;
