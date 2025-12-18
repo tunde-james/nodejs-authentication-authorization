@@ -16,6 +16,7 @@ const userSchema = new Schema(
     role: {
       type: String,
       enum: ["user", "admin"],
+      default: "user",
     },
     isEmailedVerified: {
       type: Boolean,
@@ -50,4 +51,4 @@ const userSchema = new Schema(
   },
 );
 
-export const User = model('User', userSchema)
+export const User = model("User", userSchema);
