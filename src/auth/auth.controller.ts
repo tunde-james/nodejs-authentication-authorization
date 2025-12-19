@@ -3,6 +3,7 @@ import z from "zod";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
+import { authenticator } from "otplib";
 
 import { loginSchema, registerSchema } from "./auth.schema";
 import { User } from "../models/user.model";
@@ -13,7 +14,6 @@ import {
   createRefreshToken,
   verifyRefreshToken,
 } from "../lib/token";
-import { constants } from "node:http2";
 
 function getAppUrl() {
   return process.env.APP_URL || `http://localhost:${process.env.Port}`;
@@ -153,7 +153,7 @@ export async function loginHandler(req: Request, res: Response) {
       });
     }
 
-    const { email, password } = result.data;
+    const { email, password, twoFactorCode } = result.data;
     const normalizedEmail = email.toLowerCase().trim();
 
     const user = await User.findOne({ email: normalizedEmail });
@@ -175,6 +175,29 @@ export async function loginHandler(req: Request, res: Response) {
       return res
         .status(403)
         .json({ message: "Please verify your email before login" });
+    }
+
+    if (user.twoFactorEnabled) {
+      if (!twoFactorCode || typeof twoFactorCode !== "string") {
+        return res.status(400).json({
+          message: "Two factor code is required",
+        });
+      }
+
+      if (!user.twoFactorSecret) {
+        return res.status(400).json({
+          message: "Two factor misconfigured for this account",
+        });
+      }
+
+      // verify 2FA code
+      const isValid = authenticator.check(twoFactorCode, user.twoFactorSecret);
+
+      if (!isValid) {
+        return res.status(400).json({
+          message: "Invalid two factor code",
+        });
+      }
     }
 
     const accessToken = createAccessToken(
@@ -486,6 +509,102 @@ export async function googleAuthCallbackHandler(req: Request, res: Response) {
   } catch (err) {
     console.log(err);
 
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+}
+
+export async function twoFASetupHandler(req: Request, res: Response) {
+  const authReq = req as any;
+  const authUser = authReq.user;
+
+  if (!authUser) {
+    return res.status(401).json({
+      message: "Not authenticated",
+    });
+  }
+
+  try {
+    const user = await User.findById(authUser.id);
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    const secret = authenticator.generateSecret();
+
+    const issuer = "NodeAdvancedAuthApp";
+
+    const otpAuthUrl = authenticator.keyuri(user.email, issuer, secret);
+
+    user.twoFactorSecret = secret;
+    user.twoFactorEnabled = false;
+
+    await user.save();
+
+    return res.json({
+      message: "2FA setup is done",
+      otpAuthUrl,
+      secret,
+    });
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+}
+
+export async function twoFAVerifyHandler(req: Request, res: Response) {
+  const authReq = req as any;
+  const authUser = authReq.user;
+
+  if (!authUser) {
+    return res.status(401).json({
+      message: "Not authenticated",
+    });
+  }
+
+  const { code } = req.body as { code?: string };
+  if (!code) {
+    return res.status(400).json({
+      message: "Two factor code is required",
+    });
+  }
+
+  try {
+    const user = await User.findById(authUser.id);
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    if (!user.twoFactorSecret) {
+      return res.status(400).json({
+        message: "You don't have 2fa setup yet.",
+      });
+    }
+
+    const isValid = authenticator.check(code, user.twoFactorSecret);
+
+    if (!isValid) {
+      return res.status(400).json({
+        message: "Invalid two factor code",
+      });
+    }
+
+    user.twoFactorEnabled = true;
+    await user.save();
+
+    return res.json({
+      message: "2FA enabled successfully",
+      twoFactorEnabled: true,
+    });
+  } catch (err) {
+    console.log(err);
     return res.status(500).json({
       message: "Internal server error",
     });
