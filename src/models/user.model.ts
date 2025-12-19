@@ -18,7 +18,7 @@ const userSchema = new Schema(
       enum: ["user", "admin"],
       default: "user",
     },
-    isEmailedVerified: {
+    isEmailVerified: {
       type: Boolean,
       default: false,
     },

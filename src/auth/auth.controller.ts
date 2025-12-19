@@ -48,7 +48,7 @@ export async function registerHandler(req: Request, res: Response) {
       name,
       passwordHash,
       role: "user",
-      isEmailedVerified: false,
+      isEmailVerified: false,
       twoFactorEnabled: false,
     });
 
@@ -75,7 +75,7 @@ export async function registerHandler(req: Request, res: Response) {
         id: newlyCreatedUser.id,
         email: newlyCreatedUser.email,
         role: newlyCreatedUser.role,
-        isEmailVerified: newlyCreatedUser.isEmailedVerified,
+        isEmailVerified: newlyCreatedUser.isEmailVerified,
       },
     });
   } catch (err) {
@@ -104,11 +104,11 @@ export async function verifyEmailHandler(req: Request, res: Response) {
       return res.status(400).json({ message: "User not found" });
     }
 
-    if (user.isEmailedVerified) {
+    if (user.isEmailVerified) {
       return res.json({ message: "Email is already verified" });
     }
 
-    user.isEmailedVerified = true;
+    user.isEmailVerified = true;
     await user.save();
 
     return res.json({ message: "Email is now verified" });
@@ -153,7 +153,7 @@ export async function loginHandler(req: Request, res: Response) {
       return res.status(400).json({ message: "Invalid password" });
     }
 
-    if (!user.isEmailedVerified) {
+    if (!user.isEmailVerified) {
       return res
         .status(403)
         .json({ message: "Please verify your email before login" });
@@ -183,7 +183,7 @@ export async function loginHandler(req: Request, res: Response) {
         id: user.id,
         email: user.email,
         role: user.role,
-        isEmailVerified: user.isEmailedVerified,
+        isEmailVerified: user.isEmailVerified,
         twoFactorEnabled: user.twoFactorEnabled,
       },
     });
@@ -238,7 +238,7 @@ export async function refreshTokenHandler(req: Request, res: Response) {
         id: user.id,
         email: user.email,
         role: user.role,
-        isEmailVerified: user.isEmailedVerified,
+        isEmailVerified: user.isEmailVerified,
         twoFactorEnabled: user.twoFactorEnabled,
       },
     });
